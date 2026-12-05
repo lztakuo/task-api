@@ -1,8 +1,10 @@
 package middleware
 import (
+	"time"
 	"testing"
 	"net/http"
 	"net/http/httptest"
+	"task-api/internal/jwt"
 )
 
 func TestBearerToken(t *testing.T) {
@@ -30,4 +32,14 @@ func TestAuthRejectsMissingToken(t *testing.T) {
 	guarded := Auth(secret, next); guarded.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusUnauthorized { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusUnauthorized) }
 	if called { t.Fatalf("called is %t: want false", called) }
+}
+
+func TestAuthAcceptValidToken(t *testing.T) {
+	called := false; secret := "test-secret"; timeToLive := time.Hour; userID := 10;
+	token, err := jwt.Sign(userID, secret, timeToLive); if err != nil { t.Fatal(err) }
+	next := http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) { called = true })
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil); request.Header.Set("Authorization", "Bearer "+token)
+	guarded := Auth(secret, next); guarded.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK) }; if !called { t.Fatalf("called is %t: want %t", called, !called) }
 }
