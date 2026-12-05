@@ -2,17 +2,65 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"net/http"
 	"os"
-	"task-api/internal/response"
 	"task-api/internal/middleware"
+	"task-api/internal/response"
 )
+
+type createTaskRequest struct {
+	Title string `json:"title"`
+}
+
+func createTask(database *pgxpool.Pool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost {
+			response.WriteJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var body createTaskRequest
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			response.WriteJSON(writer, http.StatusBadRequest, map[string]string{"error": "bad request"})
+			return
+		}
+		if body.Title == "" {
+			response.WriteJSON(writer, http.StatusBadRequest, map[string]string{"error": "title is required"})
+			return
+		}
+
+		userID, ok := middleware.UserID(request.Context())
+		if !ok {
+			response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		if userID <= 0 {
+			response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error": "invalid user id"})
+			return
+		}
+		tag, err := database.Exec(request.Context(), "INSERT INTO tasks (user_id, title) VALUES ($1, $2)", userID, body.Title)
+		if err != nil {
+			log.Println(err)
+			response.WriteJSON(writer, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			log.Printf("affected %d: want %d", tag.RowsAffected(), 1)
+			response.WriteJSON(writer, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+			return
+		}
+		response.WriteJSON(writer, http.StatusCreated, map[string]string{"title": body.Title})
+	}
+}
 
 func me(writer http.ResponseWriter, request *http.Request) {
 	userID, ok := middleware.UserID(request.Context())
-	if !ok { response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{ "error": "invalid token" }); return }
+	if !ok {
+		response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
+		return
+	}
 	response.WriteJSON(writer, http.StatusOK, map[string]int{
 		"user_id": userID,
 	})
@@ -57,6 +105,7 @@ func main() {
 
 	http.HandleFunc("/health", health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(me)))
+	http.Handle("/tasks", middleware.Auth(secret, createTask(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		log.Println(err)
 		return
