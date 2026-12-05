@@ -43,3 +43,12 @@ func TestAuthAcceptValidToken(t *testing.T) {
 	guarded := Auth(secret, next); guarded.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK) }; if !called { t.Fatalf("called is %t: want %t", called, !called) }
 }
+
+func TestAuthPassesUserID(t *testing.T) {
+	userID := 10; secret := "test-secret"; timeToLive := time.Hour; gotID := 0; gotOK := false
+	token, err := jwt.Sign(userID, secret, timeToLive); if err != nil { t.Fatal(err) }
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { gotID, gotOK = UserID(r.Context()) })
+	recorder := httptest.NewRecorder(); request := httptest.NewRequest(http.MethodGet, "/", nil); request.Header.Set("Authorization", "Bearer "+token)
+	guarded := Auth(secret, next); guarded.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK) }; if !gotOK { t.Fatalf("gotOK is %t: want %t", gotOK, !gotOK) }; if userID != gotID { t.Fatalf("gotID is %d: want %d", gotID, userID) }
+}

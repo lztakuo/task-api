@@ -1,10 +1,19 @@
 package middleware
 import (
+	"context"
 	"strings"
 	"net/http"
 	"task-api/internal/response"
 	"task-api/internal/jwt"
 )
+
+type contextKey string
+const userIDKey contextKey = "userID"
+func UserID(ctx context.Context) (int, bool) {
+	value := ctx.Value(userIDKey)
+	id, ok := value.(int)
+	return id, ok
+}
 
 func bearerToken(request *http.Request) (string, bool) {
 	header := request.Header.Get("Authorization")
@@ -15,7 +24,8 @@ func bearerToken(request *http.Request) (string, bool) {
 func Auth(secret string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		token, ok := bearerToken(request); if !ok { response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error": "unauthorized"}); return }
-		_, err := jwt.Verify(token, secret); if err != nil { response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error":"unauthorized"}); return }
-		next.ServeHTTP(writer, request)
+		userID, err := jwt.Verify(token, secret); if err != nil { response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error":"unauthorized"}); return }
+		ctx := context.WithValue(request.Context(), userIDKey, userID)
+		next.ServeHTTP(writer, request.WithContext(ctx))
 	})
 }
