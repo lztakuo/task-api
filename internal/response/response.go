@@ -1,8 +1,9 @@
 package response
+
 import (
+	"encoding/json"
 	"log"
 	"net/http"
-	"encoding/json"
 )
 
 func WriteJSON(writer http.ResponseWriter, status int, value any) {
