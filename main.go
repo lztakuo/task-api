@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"task-api/internal/middleware"
 	"task-api/internal/response"
 )
@@ -19,6 +22,81 @@ type taskResponse struct {
 	ID     int    `json:"id"`
 	Title  string `json:"title"`
 	Status string `json:"status"`
+}
+
+func getTask(database *pgxpool.Pool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			response.WriteJSON(
+				writer,
+				http.StatusMethodNotAllowed,
+				map[string]string{
+					"error": "method not allowed",
+				},
+			)
+			return
+		}
+
+		userID, ok := middleware.UserID(request.Context())
+		if !ok || userID <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusUnauthorized,
+				map[string]string{
+					"error": "unauthorized",
+				},
+			)
+			return
+		}
+
+		idText := request.PathValue("id")
+		id, err := strconv.Atoi(idText)
+		if err != nil || id <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		var task taskResponse
+		err = database.QueryRow(
+			request.Context(),
+			"SELECT id, title, status FROM tasks WHERE user_id = $1 AND id = $2",
+			userID,
+			id,
+		).Scan(&task.ID, &task.Title, &task.Status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			response.WriteJSON(
+				writer,
+				http.StatusNotFound,
+				map[string]string{
+					"error": "not found",
+				},
+			)
+			return
+		}
+		if err != nil {
+			log.Println(err)
+			response.WriteJSON(
+				writer,
+				http.StatusInternalServerError,
+				map[string]string{
+					"error": "internal server error",
+				},
+			)
+			return
+		}
+
+		response.WriteJSON(
+			writer,
+			http.StatusOK,
+			task,
+		)
+	}
 }
 
 func createTask(database *pgxpool.Pool) http.HandlerFunc {
@@ -194,6 +272,7 @@ func main() {
 	http.HandleFunc("/health", health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(me)))
 	http.Handle("/tasks", middleware.Auth(secret, createTask(database)))
+	http.Handle("/tasks/{id}", middleware.Auth(secret, getTask(database)))
 	http.Handle("/tasks/list", middleware.Auth(secret, listTasks(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		log.Println(err)
