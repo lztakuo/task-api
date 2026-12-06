@@ -99,6 +99,72 @@ func getTask(database *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
+func deleteTask(database *pgxpool.Pool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodDelete {
+			response.WriteJSON(
+				writer,
+				http.StatusMethodNotAllowed,
+				map[string]string{
+					"error": "method not allowed",
+				},
+			); return
+		}
+
+		userID, ok := middleware.UserID(request.Context())
+		if !ok || userID <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusUnauthorized,
+				map[string]string{
+					"error": "unauthorized",
+				},
+			); return
+		}
+
+		idText := request.PathValue("id")
+		id, err := strconv.Atoi(idText)
+		if err != nil || id <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			); return
+		}
+
+		tag, err := database.Exec(
+			request.Context(),
+			"DELETE FROM tasks WHERE user_id = $1 AND id = $2",
+			userID,
+			id,
+		)
+
+		if err != nil {
+			log.Println(err)
+			response.WriteJSON(
+				writer,
+				http.StatusInternalServerError,
+				map[string]string{
+					"error": "internal server error",
+				},
+			); return
+		}; if tag.RowsAffected() == 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusNotFound,
+				map[string]string{
+					"error": "not found",
+				},
+			); return
+		}
+
+		writer.WriteHeader(http.StatusNoContent)
+
+	}
+}
+
 func createTask(database *pgxpool.Pool) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
@@ -274,6 +340,7 @@ func main() {
 	http.Handle("/tasks", middleware.Auth(secret, createTask(database)))
 	http.Handle("/tasks/{id}", middleware.Auth(secret, getTask(database)))
 	http.Handle("/tasks/list", middleware.Auth(secret, listTasks(database)))
+	http.Handle("/tasks/{id}/delete", middleware.Auth(secret, deleteTask(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		log.Println(err)
 		return
