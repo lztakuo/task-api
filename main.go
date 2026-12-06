@@ -15,6 +15,12 @@ type createTaskRequest struct {
 	Title string `json:"title"`
 }
 
+type taskResponse struct {
+	ID     int    `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
 func createTask(database *pgxpool.Pool) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
@@ -52,6 +58,88 @@ func createTask(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		response.WriteJSON(writer, http.StatusCreated, map[string]string{"title": body.Title})
+	}
+}
+
+func listTasks(database *pgxpool.Pool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet {
+			response.WriteJSON(
+				writer,
+				http.StatusMethodNotAllowed,
+				map[string]string{
+					"error": "method not allowed",
+				},
+			)
+			return
+		}
+
+		userID, ok := middleware.UserID(request.Context())
+		if !ok || userID <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusUnauthorized,
+				map[string]string{
+					"error": "unauthorized",
+				},
+			)
+			return
+		}
+
+		rows, err := database.Query(
+			request.Context(),
+			"SELECT id, title, status FROM tasks WHERE user_id = $1 ORDER BY id",
+			userID,
+		)
+
+		if err != nil {
+			log.Println(err)
+			response.WriteJSON(
+				writer,
+				http.StatusInternalServerError,
+				map[string]string{
+					"error": "internal server error",
+				},
+			)
+			return
+		}
+		defer rows.Close()
+
+		tasks := []taskResponse{}
+		for rows.Next() {
+			var task taskResponse
+			err := rows.Scan(&task.ID, &task.Title, &task.Status)
+			if err != nil {
+				log.Println(err)
+				response.WriteJSON(
+					writer,
+					http.StatusInternalServerError,
+					map[string]string{
+						"error": "internal server error",
+					},
+				)
+				return
+			}
+
+			tasks = append(tasks, task)
+		}
+
+		if err := rows.Err(); err != nil {
+			log.Println(err)
+			response.WriteJSON(
+				writer,
+				http.StatusInternalServerError,
+				map[string]string{
+					"error": "internal server error",
+				},
+			)
+			return
+		}
+
+		response.WriteJSON(
+			writer, http.StatusOK, tasks,
+		)
+
 	}
 }
 
@@ -106,6 +194,7 @@ func main() {
 	http.HandleFunc("/health", health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(me)))
 	http.Handle("/tasks", middleware.Auth(secret, createTask(database)))
+	http.Handle("/tasks/list", middleware.Auth(secret, listTasks(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		log.Println(err)
 		return
