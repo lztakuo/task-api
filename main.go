@@ -293,7 +293,7 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-func taskHandler(database *pgxpool.Pool) http.HandlerFunc {
+func tasksHandler(database *pgxpool.Pool) http.HandlerFunc {
 	list := listTasks(database)
 	create := createTask(database)
 	return func(writer http.ResponseWriter, request *http.Request) {
@@ -364,7 +364,7 @@ func main() {
 
 	http.HandleFunc("/health", health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(me)))
-	http.Handle("/tasks", middleware.Auth(secret, taskHandler(database)))
+	http.Handle("/tasks", middleware.Auth(secret, tasksHandler(database)))
 	http.Handle("/tasks/{id}", middleware.Auth(secret, getTask(database)))
 	http.Handle("/tasks/{id}/delete", middleware.Auth(secret, deleteTask(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
