@@ -24,6 +24,20 @@ type taskResponse struct {
 	Status string `json:"status"`
 }
 
+func intQuery(request *http.Request, key string, fallback int) (int, error) {
+	text := request.URL.Query().Get(key)
+	if text == "" {
+		return fallback, nil
+	}
+
+	value, err := strconv.Atoi(text)
+	if err != nil {
+		return 0, err
+	}
+
+	return value, nil
+}
+
 func getTask(database *pgxpool.Pool) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
