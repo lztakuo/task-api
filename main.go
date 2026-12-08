@@ -293,6 +293,27 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
+func taskHandler(database *pgxpool.Pool) http.HandlerFunc {
+	get := getTask(database)
+	remove := deleteTask(database)
+	return func(writer http.ResponseWriter, request *http.Request) {
+		switch request.Method {
+		case http.MethodGet:
+			get.ServeHTTP(writer, request)
+		case http.MethodDelete:
+			remove.ServeHTTP(writer, request)
+		default:
+			response.WriteJSON(
+				writer,
+				http.StatusMethodNotAllowed,
+				map[string]string{
+					"error": "method not allowed",
+				},
+			)
+		}
+	}
+}
+
 func tasksHandler(database *pgxpool.Pool) http.HandlerFunc {
 	list := listTasks(database)
 	create := createTask(database)
@@ -365,8 +386,7 @@ func main() {
 	http.HandleFunc("/health", health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(me)))
 	http.Handle("/tasks", middleware.Auth(secret, tasksHandler(database)))
-	http.Handle("/tasks/{id}", middleware.Auth(secret, getTask(database)))
-	http.Handle("/tasks/{id}/delete", middleware.Auth(secret, deleteTask(database)))
+	http.Handle("/tasks/{id}", middleware.Auth(secret, taskHandler(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		log.Println(err)
 		return
