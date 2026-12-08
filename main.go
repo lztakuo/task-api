@@ -108,7 +108,8 @@ func deleteTask(database *pgxpool.Pool) http.HandlerFunc {
 				map[string]string{
 					"error": "method not allowed",
 				},
-			); return
+			)
+			return
 		}
 
 		userID, ok := middleware.UserID(request.Context())
@@ -119,7 +120,8 @@ func deleteTask(database *pgxpool.Pool) http.HandlerFunc {
 				map[string]string{
 					"error": "unauthorized",
 				},
-			); return
+			)
+			return
 		}
 
 		idText := request.PathValue("id")
@@ -131,7 +133,8 @@ func deleteTask(database *pgxpool.Pool) http.HandlerFunc {
 				map[string]string{
 					"error": "bad request",
 				},
-			); return
+			)
+			return
 		}
 
 		tag, err := database.Exec(
@@ -149,15 +152,18 @@ func deleteTask(database *pgxpool.Pool) http.HandlerFunc {
 				map[string]string{
 					"error": "internal server error",
 				},
-			); return
-		}; if tag.RowsAffected() == 0 {
+			)
+			return
+		}
+		if tag.RowsAffected() == 0 {
 			response.WriteJSON(
 				writer,
 				http.StatusNotFound,
 				map[string]string{
 					"error": "not found",
 				},
-			); return
+			)
+			return
 		}
 
 		writer.WriteHeader(http.StatusNoContent)
@@ -287,6 +293,27 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
+func taskHandler(database *pgxpool.Pool) http.HandlerFunc {
+	list := listTasks(database)
+	create := createTask(database)
+	return func(writer http.ResponseWriter, request *http.Request) {
+		switch request.Method {
+		case http.MethodGet:
+			list.ServeHTTP(writer, request)
+		case http.MethodPost:
+			create.ServeHTTP(writer, request)
+		default:
+			response.WriteJSON(
+				writer,
+				http.StatusMethodNotAllowed,
+				map[string]string{
+					"error": "method not allowed",
+				},
+			)
+		}
+	}
+}
+
 func me(writer http.ResponseWriter, request *http.Request) {
 	userID, ok := middleware.UserID(request.Context())
 	if !ok {
@@ -337,9 +364,8 @@ func main() {
 
 	http.HandleFunc("/health", health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(me)))
-	http.Handle("/tasks", middleware.Auth(secret, createTask(database)))
+	http.Handle("/tasks", middleware.Auth(secret, taskHandler(database)))
 	http.Handle("/tasks/{id}", middleware.Auth(secret, getTask(database)))
-	http.Handle("/tasks/list", middleware.Auth(secret, listTasks(database)))
 	http.Handle("/tasks/{id}/delete", middleware.Auth(secret, deleteTask(database)))
 	if err := http.ListenAndServe(":8080", nil); err != nil {
 		log.Println(err)
