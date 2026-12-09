@@ -250,10 +250,36 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
+		limit, err := intQuery(request, "limit", 10)
+		if err != nil || limit < 1 || limit > 100 {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		offset, err := intQuery(request, "offset", 0)
+		if err != nil || offset < 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
 		rows, err := database.Query(
 			request.Context(),
-			"SELECT id, title, status FROM tasks WHERE user_id = $1 ORDER BY id",
+			"SELECT id, title, status FROM tasks WHERE user_id = $1 ORDER BY id LIMIT $2 OFFSET $3",
 			userID,
+			limit,
+			offset,
 		)
 
 		if err != nil {
