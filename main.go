@@ -18,6 +18,11 @@ type createTaskRequest struct {
 	Title string `json:"title"`
 }
 
+type updateTaskRequest struct {
+	Title  *string `json:"title"`
+	Status *string `json:"status"`
+}
+
 type taskResponse struct {
 	ID     int    `json:"id"`
 	Title  string `json:"title"`
@@ -93,6 +98,129 @@ func getTask(database *pgxpool.Pool) http.HandlerFunc {
 			)
 			return
 		}
+		if err != nil {
+			log.Println(err)
+			response.WriteJSON(
+				writer,
+				http.StatusInternalServerError,
+				map[string]string{
+					"error": "internal server error",
+				},
+			)
+			return
+		}
+
+		response.WriteJSON(
+			writer,
+			http.StatusOK,
+			task,
+		)
+	}
+}
+
+func updateTask(database *pgxpool.Pool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPatch {
+			response.WriteJSON(
+				writer,
+				http.StatusMethodNotAllowed,
+				map[string]string{
+					"error": "method not allowed",
+				},
+			)
+			return
+		}
+
+		userID, ok := middleware.UserID(request.Context())
+		if !ok || userID <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusUnauthorized,
+				map[string]string{
+					"error": "unauthorized",
+				},
+			)
+			return
+		}
+
+		idText := request.PathValue("id")
+		id, err := strconv.Atoi(idText)
+		if err != nil || id <= 0 {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		var body updateTaskRequest
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		if body.Title == nil && body.Status == nil {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		if body.Title != nil && *body.Title == "" {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		if body.Status != nil && *body.Status != "todo" && *body.Status != "done" {
+			response.WriteJSON(
+				writer,
+				http.StatusBadRequest,
+				map[string]string{
+					"error": "bad request",
+				},
+			)
+			return
+		}
+
+		var task taskResponse
+		err = database.QueryRow(
+			request.Context(),
+			"UPDATE tasks SET title = COALESCE($1, title), status = COALESCE($2, status) WHERE id = $3 AND user_id = $4 RETURNING id, title, status",
+			body.Title,
+			body.Status,
+			id,
+			userID,
+		).Scan(&task.ID, &task.Title, &task.Status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			response.WriteJSON(
+				writer,
+				http.StatusNotFound,
+				map[string]string{
+					"error": "not found",
+				},
+			)
+			return
+		}
+
 		if err != nil {
 			log.Println(err)
 			response.WriteJSON(
@@ -336,12 +464,15 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 func taskHandler(database *pgxpool.Pool) http.HandlerFunc {
 	get := getTask(database)
 	remove := deleteTask(database)
+	update := updateTask(database)
 	return func(writer http.ResponseWriter, request *http.Request) {
 		switch request.Method {
 		case http.MethodGet:
 			get.ServeHTTP(writer, request)
 		case http.MethodDelete:
 			remove.ServeHTTP(writer, request)
+		case http.MethodPatch:
+			update.ServeHTTP(writer, request)
 		default:
 			response.WriteJSON(
 				writer,
