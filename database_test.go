@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -228,4 +229,75 @@ func TestDeleteTaskOtherUser(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("count is %d: want %d", count, 1)
 	}
+}
+
+func TestUpdateTaskOtherUser(t *testing.T) {
+	ctx := context.Background()
+	testTitle := "test-title"
+	secret := "test-update-task-other-user"
+	database := testDatabase(t)
+	ownerEmail := "test-update-task-other-user_01@example.com"
+	otherEmail := "test-update-task-other-user_02@example.com"
+	ownerID := createTestUser(t, database, ownerEmail)
+	otherID := createTestUser(t, database, otherEmail)
+
+	var taskID int
+	if err := database.QueryRow(
+		ctx,
+		`INSERT INTO tasks (user_id, title)
+		VALUES ($1, $2) RETURNING id`,
+		ownerID,
+		testTitle,
+	).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		tag, err := database.Exec(
+			ctx,
+			`DELETE FROM tasks WHERE id = $1`,
+			taskID,
+		)
+
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			t.Errorf("affected is %d: want %d",
+				tag.RowsAffected(),
+				1,
+			)
+		}
+	})
+
+	token, err := jwt.Sign(otherID, secret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := middleware.Auth(secret, updateTask(database))
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"title":"title_test_02"}`))
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.SetPathValue("id", strconv.Itoa(taskID))
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusNotFound)
+	}
+
+	var taskTitle string
+	if err := database.QueryRow(
+		ctx,
+		`SELECT title FROM tasks WHERE id = $1`, taskID,
+	).Scan(&taskTitle); err != nil {
+		t.Fatal(err)
+	}
+	if taskTitle != testTitle {
+		t.Fatalf("title is %s: want %s",
+			taskTitle,
+			testTitle,
+		)
+	}
+
 }
