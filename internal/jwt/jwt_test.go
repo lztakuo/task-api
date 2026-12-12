@@ -44,3 +44,25 @@ func TestVerifyWrongSecret(t *testing.T) {
 		t.Fatal("should reject wrong secret")
 	}
 }
+
+func TestVerifyExpired(t *testing.T) {
+	id := 100
+	secret := "test-verify-expired-secret"
+	tokenExpired := "token expired"
+	token, err := Sign(id, secret, -time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Verify(token, secret)
+	if err == nil {
+		t.Fatal("should reject expired token")
+	}
+	if err.Error() != tokenExpired {
+		t.Fatalf(
+			"error is %s: want %s",
+			err.Error(),
+			tokenExpired,
+		)
+	}
+}
