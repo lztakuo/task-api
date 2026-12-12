@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"context"
 	"fmt"
 	"net/http"
@@ -30,6 +31,35 @@ func testDatabase(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(database.Close)
 	return database
 
+}
+
+func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle string) int {
+	t.Helper(); var taskID int
+	ctx := context.Background()
+	if err := database.QueryRow(
+		ctx,
+		`INSERT INTO tasks (user_id, title)
+		VALUES ($1, $2) RETURNING id`,
+		userID,
+		testTitle,
+	).Scan(&taskID); err != nil { t.Fatal(err) }
+
+	t.Cleanup(func() {
+		tag, err := database.Exec(
+			ctx,
+			`DELETE FROM tasks WHERE id = $1`,
+			taskID,
+		)
+
+		if err != nil { t.Error(err); return }
+		if tag.RowsAffected() != 1 {
+			t.Errorf(
+				"affected is %d: want %d",
+				tag.RowsAffected(),
+				1,
+			)
+		}
+	}); return taskID
 }
 
 func createTestUser(t *testing.T, database *pgxpool.Pool, email string) int {
@@ -374,4 +404,54 @@ func TestUpdateTaskOwner(t *testing.T) {
 			secondTitle,
 		)
 	}
+}
+
+func TestListTaskOwner(t *testing.T) {
+	secret := "test-list-task-owner-secret"
+	database := testDatabase(t)
+	ownerEmail := "test-list-task-owner-email-01@example.com"
+	otherEmail := "test-list-task-owner-email-02@example.com"
+
+	ownerID := createTestUser(t, database, ownerEmail)
+	otherID := createTestUser(t, database, otherEmail)
+
+	ownerTitle_01 := "test-list-task-owner-01"
+	ownerTitle_02 := "test-list-task-owner-02"
+	otherTitle_01 := "test-list-task-other-01"
+
+	ownerTaskID_01 := createTestTask(t, database, ownerID, ownerTitle_01)
+	ownerTaskID_02 := createTestTask(t, database, ownerID, ownerTitle_02)
+	_ = createTestTask(t, database, otherID, otherTitle_01)
+
+	token, err := jwt.Sign(ownerID, secret, time.Hour)
+	if err != nil { t.Fatal(err) }
+
+	handler := middleware.Auth(secret, listTasks(database))
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	handler.ServeHTTP(recorder, request)
+
+	var tasks []taskResponse
+	if recorder.Code != http.StatusOK { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK) }
+	if err := json.NewDecoder(recorder.Body).Decode(&tasks); err != nil { t.Fatal(err) }
+
+	want := []int{ownerTaskID_01, ownerTaskID_02}
+	if len(tasks) != len(want) {
+		t.Fatalf("len is %d: want %d",
+			len(tasks),
+			len(want),
+		)
+	}
+
+	for index, id := range want {
+		if tasks[index].ID != id {
+			t.Fatalf(
+				"task id is %d: want %d",
+				tasks[index].ID,
+				id,
+			)
+		}
+	}
+
 }
