@@ -15,21 +15,6 @@ import (
 	"task-api/internal/response"
 )
 
-type createTaskRequest struct {
-	Title string `json:"title"`
-}
-
-type updateTaskRequest struct {
-	Title  *string `json:"title"`
-	Status *string `json:"status"`
-}
-
-type taskResponse struct {
-	ID     int    `json:"id"`
-	Title  string `json:"title"`
-	Status string `json:"status"`
-}
-
 func getTask(database *pgxpool.Pool) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
@@ -68,7 +53,7 @@ func getTask(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		var task taskResponse
+		var task handler.TaskResponse
 		err = database.QueryRow(
 			request.Context(),
 			"SELECT id, title, status FROM tasks WHERE user_id = $1 AND id = $2",
@@ -143,7 +128,7 @@ func updateTask(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		var body updateTaskRequest
+		var body handler.UpdateTaskRequest
 		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 			response.WriteJSON(
 				writer,
@@ -188,7 +173,7 @@ func updateTask(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		var task taskResponse
+		var task handler.TaskResponse
 		err = database.QueryRow(
 			request.Context(),
 			"UPDATE tasks SET title = COALESCE($1, title), status = COALESCE($2, status) WHERE id = $3 AND user_id = $4 RETURNING id, title, status",
@@ -306,7 +291,7 @@ func createTask(database *pgxpool.Pool) http.HandlerFunc {
 			response.WriteJSON(writer, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 			return
 		}
-		var body createTaskRequest
+		var body handler.CreateTaskRequest
 		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 			response.WriteJSON(writer, http.StatusBadRequest, map[string]string{"error": "bad request"})
 			return
@@ -326,7 +311,7 @@ func createTask(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		var task taskResponse
+		var task handler.TaskResponse
 		err := database.QueryRow(
 			request.Context(),
 			`INSERT INTO tasks (user_id, title)
@@ -412,9 +397,9 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 		}
 		defer rows.Close()
 
-		tasks := []taskResponse{}
+		tasks := []handler.TaskResponse{}
 		for rows.Next() {
-			var task taskResponse
+			var task handler.TaskResponse
 			err := rows.Scan(&task.ID, &task.Title, &task.Status)
 			if err != nil {
 				log.Println(err)
