@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"task-api/internal/handler"
 	"task-api/internal/jwt"
 	"task-api/internal/middleware"
 )
@@ -138,12 +139,12 @@ func TestGetTaskOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := middleware.Auth(secret, getTask(database))
+	authed := middleware.Auth(secret, getTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.SetPathValue("id", strconv.Itoa(taskID))
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK)
@@ -190,12 +191,12 @@ func TestGetTaskOtherUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := middleware.Auth(secret, getTask(database))
+	authed := middleware.Auth(secret, getTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.SetPathValue("id", strconv.Itoa(taskID))
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusNotFound)
@@ -244,12 +245,12 @@ func TestDeleteTaskOtherUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := middleware.Auth(secret, deleteTask(database))
+	authed := middleware.Auth(secret, deleteTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodDelete, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.SetPathValue("id", strconv.Itoa(taskID))
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusNotFound)
 	}
@@ -313,12 +314,12 @@ func TestUpdateTaskOtherUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := middleware.Auth(secret, updateTask(database))
+	authed := middleware.Auth(secret, updateTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"title":"title_test_02"}`))
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.SetPathValue("id", strconv.Itoa(taskID))
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusNotFound)
@@ -384,12 +385,12 @@ func TestUpdateTaskOwner(t *testing.T) {
 	}
 
 	body := fmt.Sprintf(`{"title":%q}`, secondTitle)
-	handler := middleware.Auth(secret, updateTask(database))
+	authed := middleware.Auth(secret, updateTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.SetPathValue("id", strconv.Itoa(taskID))
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK)
@@ -435,13 +436,13 @@ func TestListTaskOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := middleware.Auth(secret, listTasks(database))
+	authed := middleware.Auth(secret, listTasks(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 
-	var tasks []taskResponse
+	var tasks []handler.TaskResponse
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK)
 	}
@@ -482,12 +483,12 @@ func TestCreateTaskOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := middleware.Auth(secret, createTask(database))
+	authed := middleware.Auth(secret, createTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer "+token)
 
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status is %d: want %d",
 			recorder.Code,
@@ -495,7 +496,7 @@ func TestCreateTaskOwner(t *testing.T) {
 		)
 	}
 
-	var task taskResponse
+	var task handler.TaskResponse
 	if err := json.NewDecoder(recorder.Body).Decode(&task); err != nil {
 		t.Fatal(err)
 	}
