@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"task-api/internal/handler"
 	"task-api/internal/middleware"
 	"task-api/internal/response"
 )
@@ -27,20 +28,6 @@ type taskResponse struct {
 	ID     int    `json:"id"`
 	Title  string `json:"title"`
 	Status string `json:"status"`
-}
-
-func intQuery(request *http.Request, key string, fallback int) (int, error) {
-	text := request.URL.Query().Get(key)
-	if text == "" {
-		return fallback, nil
-	}
-
-	value, err := strconv.Atoi(text)
-	if err != nil {
-		return 0, err
-	}
-
-	return value, nil
 }
 
 func getTask(database *pgxpool.Pool) http.HandlerFunc {
@@ -380,7 +367,7 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		limit, err := intQuery(request, "limit", 10)
+		limit, err := handler.IntQuery(request, "limit", 10)
 		if err != nil || limit < 1 || limit > 100 {
 			response.WriteJSON(
 				writer,
@@ -392,7 +379,7 @@ func listTasks(database *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 
-		offset, err := intQuery(request, "offset", 0)
+		offset, err := handler.IntQuery(request, "offset", 0)
 		if err != nil || offset < 0 {
 			response.WriteJSON(
 				writer,
