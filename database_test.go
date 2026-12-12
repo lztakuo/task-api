@@ -468,3 +468,79 @@ func TestListTaskOwner(t *testing.T) {
 	}
 
 }
+
+func TestCreateTaskOwner(t *testing.T) {
+	ctx := context.Background()
+	database := testDatabase(t)
+	testTitle := "test-create-task-owner-title"
+	secret := "test-create-task-owner-secret"
+	ownerEmail := "test-create-task-owner-email@example.com"
+	ownerID := createTestUser(t, database, ownerEmail)
+
+	body := fmt.Sprintf(`{"title":%q}`, testTitle)
+	token, err := jwt.Sign(ownerID, secret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := middleware.Auth(secret, createTask(database))
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer "+token)
+
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("status is %d: want %d",
+			recorder.Code,
+			http.StatusCreated,
+		)
+	}
+
+	var task taskResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		tag, err := database.Exec(
+			ctx,
+			`DELETE FROM tasks WHERE id = $1`,
+			task.ID,
+		)
+
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			t.Errorf(
+				"affected is %d: want %d",
+				tag.RowsAffected(),
+				1,
+			)
+		}
+	})
+
+	if task.Title != testTitle {
+		t.Fatalf("title is %s: want %s",
+			task.Title,
+			testTitle,
+		)
+	}
+
+	var gotUserID int
+	if err = database.QueryRow(
+		ctx,
+		`SELECT user_id FROM tasks WHERE id = $1`,
+		task.ID,
+	).Scan(&gotUserID); err != nil {
+		t.Fatal(err)
+	}
+
+	if gotUserID != ownerID {
+		t.Fatalf(
+			"user id is %d: want %d",
+			gotUserID,
+			ownerID,
+		)
+	}
+
+}
