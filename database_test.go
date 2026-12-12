@@ -1,8 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +34,8 @@ func testDatabase(t *testing.T) *pgxpool.Pool {
 }
 
 func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle string) int {
-	t.Helper(); var taskID int
+	t.Helper()
+	var taskID int
 	ctx := context.Background()
 	if err := database.QueryRow(
 		ctx,
@@ -42,7 +43,9 @@ func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle 
 		VALUES ($1, $2) RETURNING id`,
 		userID,
 		testTitle,
-	).Scan(&taskID); err != nil { t.Fatal(err) }
+	).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Cleanup(func() {
 		tag, err := database.Exec(
@@ -51,7 +54,10 @@ func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle 
 			taskID,
 		)
 
-		if err != nil { t.Error(err); return }
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		if tag.RowsAffected() != 1 {
 			t.Errorf(
 				"affected is %d: want %d",
@@ -59,7 +65,8 @@ func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle 
 				1,
 			)
 		}
-	}); return taskID
+	})
+	return taskID
 }
 
 func createTestUser(t *testing.T, database *pgxpool.Pool, email string) int {
@@ -424,7 +431,9 @@ func TestListTaskOwner(t *testing.T) {
 	_ = createTestTask(t, database, otherID, otherTitle_01)
 
 	token, err := jwt.Sign(ownerID, secret, time.Hour)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	handler := middleware.Auth(secret, listTasks(database))
 	recorder := httptest.NewRecorder()
@@ -433,8 +442,12 @@ func TestListTaskOwner(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	var tasks []taskResponse
-	if recorder.Code != http.StatusOK { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK) }
-	if err := json.NewDecoder(recorder.Body).Decode(&tasks); err != nil { t.Fatal(err) }
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK)
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&tasks); err != nil {
+		t.Fatal(err)
+	}
 
 	want := []int{ownerTaskID_01, ownerTaskID_02}
 	if len(tasks) != len(want) {
@@ -452,6 +465,82 @@ func TestListTaskOwner(t *testing.T) {
 				id,
 			)
 		}
+	}
+
+}
+
+func TestCreateTaskOwner(t *testing.T) {
+	ctx := context.Background()
+	database := testDatabase(t)
+	testTitle := "test-create-task-owner-title"
+	secret := "test-create-task-owner-secret"
+	ownerEmail := "test-create-task-owner-email@example.com"
+	ownerID := createTestUser(t, database, ownerEmail)
+
+	body := fmt.Sprintf(`{"title":%q}`, testTitle)
+	token, err := jwt.Sign(ownerID, secret, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := middleware.Auth(secret, createTask(database))
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer "+token)
+
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("status is %d: want %d",
+			recorder.Code,
+			http.StatusCreated,
+		)
+	}
+
+	var task taskResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&task); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		tag, err := database.Exec(
+			ctx,
+			`DELETE FROM tasks WHERE id = $1`,
+			task.ID,
+		)
+
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			t.Errorf(
+				"affected is %d: want %d",
+				tag.RowsAffected(),
+				1,
+			)
+		}
+	})
+
+	if task.Title != testTitle {
+		t.Fatalf("title is %s: want %s",
+			task.Title,
+			testTitle,
+		)
+	}
+
+	var gotUserID int
+	if err = database.QueryRow(
+		ctx,
+		`SELECT user_id FROM tasks WHERE id = $1`,
+		task.ID,
+	).Scan(&gotUserID); err != nil {
+		t.Fatal(err)
+	}
+
+	if gotUserID != ownerID {
+		t.Fatalf(
+			"user id is %d: want %d",
+			gotUserID,
+			ownerID,
+		)
 	}
 
 }
