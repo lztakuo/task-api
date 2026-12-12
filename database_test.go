@@ -245,7 +245,7 @@ func TestDeleteTaskOtherUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authed := middleware.Auth(secret, deleteTask(database))
+	authed := middleware.Auth(secret, handler.DeleteTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodDelete, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
