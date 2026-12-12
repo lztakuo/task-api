@@ -338,18 +338,20 @@ func createTask(database *pgxpool.Pool) http.HandlerFunc {
 			response.WriteJSON(writer, http.StatusUnauthorized, map[string]string{"error": "invalid user id"})
 			return
 		}
-		tag, err := database.Exec(request.Context(), "INSERT INTO tasks (user_id, title) VALUES ($1, $2)", userID, body.Title)
+
+		var task taskResponse
+		err := database.QueryRow(
+			request.Context(),
+			`INSERT INTO tasks (user_id, title)
+			VALUES ($1, $2) RETURNING id, title, status`,
+			userID, body.Title,
+		).Scan(&task.ID, &task.Title, &task.Status)
 		if err != nil {
 			log.Println(err)
 			response.WriteJSON(writer, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 			return
 		}
-		if tag.RowsAffected() != 1 {
-			log.Printf("affected %d: want %d", tag.RowsAffected(), 1)
-			response.WriteJSON(writer, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
-			return
-		}
-		response.WriteJSON(writer, http.StatusCreated, map[string]string{"title": body.Title})
+		response.WriteJSON(writer, http.StatusCreated, task)
 	}
 }
 

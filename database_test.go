@@ -1,8 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +34,8 @@ func testDatabase(t *testing.T) *pgxpool.Pool {
 }
 
 func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle string) int {
-	t.Helper(); var taskID int
+	t.Helper()
+	var taskID int
 	ctx := context.Background()
 	if err := database.QueryRow(
 		ctx,
@@ -42,7 +43,9 @@ func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle 
 		VALUES ($1, $2) RETURNING id`,
 		userID,
 		testTitle,
-	).Scan(&taskID); err != nil { t.Fatal(err) }
+	).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Cleanup(func() {
 		tag, err := database.Exec(
@@ -51,7 +54,10 @@ func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle 
 			taskID,
 		)
 
-		if err != nil { t.Error(err); return }
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		if tag.RowsAffected() != 1 {
 			t.Errorf(
 				"affected is %d: want %d",
@@ -59,7 +65,8 @@ func createTestTask(t *testing.T, database *pgxpool.Pool, userID int, testTitle 
 				1,
 			)
 		}
-	}); return taskID
+	})
+	return taskID
 }
 
 func createTestUser(t *testing.T, database *pgxpool.Pool, email string) int {
@@ -424,7 +431,9 @@ func TestListTaskOwner(t *testing.T) {
 	_ = createTestTask(t, database, otherID, otherTitle_01)
 
 	token, err := jwt.Sign(ownerID, secret, time.Hour)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	handler := middleware.Auth(secret, listTasks(database))
 	recorder := httptest.NewRecorder()
@@ -433,8 +442,12 @@ func TestListTaskOwner(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 
 	var tasks []taskResponse
-	if recorder.Code != http.StatusOK { t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK) }
-	if err := json.NewDecoder(recorder.Body).Decode(&tasks); err != nil { t.Fatal(err) }
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusOK)
+	}
+	if err := json.NewDecoder(recorder.Body).Decode(&tasks); err != nil {
+		t.Fatal(err)
+	}
 
 	want := []int{ownerTaskID_01, ownerTaskID_02}
 	if len(tasks) != len(want) {
