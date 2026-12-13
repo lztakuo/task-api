@@ -139,7 +139,7 @@ func TestGetTaskOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	authed := middleware.Auth(secret, getTask(database))
+	authed := middleware.Auth(secret, handler.GetTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -191,7 +191,7 @@ func TestGetTaskOtherUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	authed := middleware.Auth(secret, getTask(database))
+	authed := middleware.Auth(secret, handler.GetTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -314,7 +314,7 @@ func TestUpdateTaskOtherUser(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	authed := middleware.Auth(secret, updateTask(database))
+	authed := middleware.Auth(secret, handler.UpdateTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"title":"title_test_02"}`))
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -385,7 +385,7 @@ func TestUpdateTaskOwner(t *testing.T) {
 	}
 
 	body := fmt.Sprintf(`{"title":%q}`, secondTitle)
-	authed := middleware.Auth(secret, updateTask(database))
+	authed := middleware.Auth(secret, handler.UpdateTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -436,7 +436,7 @@ func TestListTaskOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	authed := middleware.Auth(secret, listTasks(database))
+	authed := middleware.Auth(secret, handler.ListTasks(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -483,7 +483,7 @@ func TestCreateTaskOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authed := middleware.Auth(secret, createTask(database))
+	authed := middleware.Auth(secret, handler.CreateTask(database))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer "+token)
