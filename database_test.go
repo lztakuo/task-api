@@ -104,7 +104,7 @@ func createTestUser(t *testing.T, database *pgxpool.Pool, email string) int {
 func TestGetTaskOwnership(t *testing.T) {
 	ctx := context.Background()
 	database := testDatabase(t)
-	email := "test-get-task-ownership@exmample.com"
+	email := "test-get-task-ownership@example.com"
 	userID := createTestUser(t, database, email)
 
 	var taskID int
@@ -156,7 +156,7 @@ func TestGetTaskOtherUser(t *testing.T) {
 	titleTask := "owner-task"
 	secret := "test-get-task-other-user-secret"
 	ownerEmail := "test-get-task-other-user-01@example.com"
-	otherEmail := "test-ge-task-other-user-02@example.com"
+	otherEmail := "test-get-task-other-user-02@example.com"
 	database := testDatabase(t)
 	ownerID := createTestUser(t, database, ownerEmail)
 	otherID := createTestUser(t, database, otherEmail)
