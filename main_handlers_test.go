@@ -12,10 +12,10 @@ import (
 )
 
 func TestUpdateTaskWrongMethod(t *testing.T) {
-	handler := handler.UpdateTask(nil)
+	authed := handler.UpdateTask(nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/tasks/1", nil)
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusMethodNotAllowed)
@@ -23,10 +23,10 @@ func TestUpdateTaskWrongMethod(t *testing.T) {
 }
 
 func TestUpdateTaskNoUser(t *testing.T) {
-	handler := handler.UpdateTask(nil)
+	authed := handler.UpdateTask(nil)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/tasks/1", nil)
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusUnauthorized)
 	}
@@ -41,13 +41,13 @@ func TestUpdateTaskEmptyBody(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := middleware.Auth(secret, handler.UpdateTask(nil))
+	authed := middleware.Auth(secret, handler.UpdateTask(nil))
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{}`))
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.SetPathValue("id", "7")
 
-	handler.ServeHTTP(recorder, request)
+	authed.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status is %d: want %d", recorder.Code, http.StatusBadRequest)
 	}
