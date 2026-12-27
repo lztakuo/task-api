@@ -33,7 +33,7 @@ func main() {
 	}
 
 	check := func() error {
-		pingCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		pingCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return database.Ping(pingCtx)
 	}
