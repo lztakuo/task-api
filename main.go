@@ -33,7 +33,7 @@ func main() {
 	}
 
 	check := func() error {
-		pingCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		pingCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		return database.Ping(pingCtx)
 	}
@@ -52,7 +52,7 @@ func main() {
 	http.Handle("/tasks/{id}", middleware.Auth(secret, handler.TaskHandler(database)))
 
 	srv := &http.Server{Addr: ":8080"}
-	if err := shutdown.Run(srv, 2*time.Second); err != nil {
+	if err := shutdown.Run(srv, 10*time.Second); err != nil {
 		log.Println(err)
 		return
 	}
