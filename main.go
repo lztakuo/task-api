@@ -8,6 +8,7 @@ import (
 	"os"
 	"task-api/internal/handler"
 	"task-api/internal/middleware"
+	"task-api/internal/shutdown"
 	"time"
 )
 
@@ -49,7 +50,9 @@ func main() {
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(handler.Me)))
 	http.Handle("/tasks", middleware.Auth(secret, handler.TasksHandler(database)))
 	http.Handle("/tasks/{id}", middleware.Auth(secret, handler.TaskHandler(database)))
-	if err := http.ListenAndServe(":8080", nil); err != nil {
+
+	srv := &http.Server{Addr: ":8080"}
+	if err := shutdown.Run(srv, 2*time.Second); err != nil {
 		log.Println(err)
 		return
 	}
