@@ -73,3 +73,18 @@ func Health(writer http.ResponseWriter, request *http.Request) {
 		"status": "ok",
 	})
 }
+
+func Live(writer http.ResponseWriter, request *http.Request) {
+	writer.WriteHeader(http.StatusOK)
+}
+
+func Ready(check func() error) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if err := check(); err != nil {
+			writer.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+
+		writer.WriteHeader(http.StatusOK)
+	}
+}
