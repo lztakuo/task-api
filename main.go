@@ -36,6 +36,7 @@ func main() {
 		return
 	}
 
+	http.HandleFunc("/livez", handler.Live)
 	http.HandleFunc("/health", handler.Health)
 	http.Handle("/me", middleware.Auth(secret, http.HandlerFunc(handler.Me)))
 	http.Handle("/tasks", middleware.Auth(secret, handler.TasksHandler(database)))

@@ -73,3 +73,7 @@ func Health(writer http.ResponseWriter, request *http.Request) {
 		"status": "ok",
 	})
 }
+
+func Live(writer http.ResponseWriter, request *http.Request) {
+	writer.WriteHeader(http.StatusOK)
+}
